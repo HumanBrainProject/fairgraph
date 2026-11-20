@@ -114,12 +114,16 @@ class Releasable(Resolvable):  # KGObject, KGProxy
             return False
 
     def release(self, client: KGClient, with_children: bool = False):
-        """Release this node (make it available in public search)."""
-        if not self.is_released(client, with_children=with_children):
-            if with_children:
-                for child in self.children(client):
-                    if not child.is_released(client, with_children=False):
-                        client.release(child.id)
+        """
+        Release this node (make it available in public search),
+        including any changes made since it was last released.
+        """
+        # is_released() is True for nodes with unreleased changes, so we check the status
+        if with_children:
+            for child in self.children(client):
+                if client.release_status(child.id) != "RELEASED":
+                    client.release(child.id)
+        if client.release_status(self.id) != "RELEASED":
             return client.release(self.id)
 
     def unrelease(self, client: KGClient, with_children: bool = False):

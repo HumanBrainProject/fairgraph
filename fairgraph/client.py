@@ -1179,18 +1179,17 @@ class KGClient(object):
 
     @retry_on_connection_error
     @translate_network_errors
-    def is_released(self, uri: str, with_children: bool = False) -> bool:
+    def release_status(self, uri: str, with_children: bool = False) -> str:
         """
         Release status of a KG instance identified by its URI.
 
         Args:
             uri (URI): persistent identifier of the instance.
-            with_children (bool): whether to check if all the children of the instance
-                                  have also been released.
+            with_children (bool): whether to give the status of the children of the instance
+                                  rather than of the instance itself.
 
         Returns:
-            True if the instance and (optionally) all its children have been released.
-            Otherwise False.
+            "RELEASED", "UNRELEASED", or "HAS_CHANGED" (released, but modified since).
         """
         if with_children:
             release_tree_scope = ReleaseTreeScope.CHILDREN_ONLY
@@ -1199,12 +1198,26 @@ class KGClient(object):
         response = self._kg_client.instances.get_release_status(
             instance_id=self.uuid_from_uri(uri), release_tree_scope=release_tree_scope
         )
-        if response.data in ("RELEASED", "HAS_CHANGED"):
-            return True
-        elif response.data == "UNRELEASED":
-            return False
+        if response.data in ("RELEASED", "UNRELEASED", "HAS_CHANGED"):
+            return getattr(response.data, "value", response.data)
         else:
             raise AuthorizationError("You are not able to access the release status")
+
+    def is_released(self, uri: str, with_children: bool = False) -> bool:
+        """
+        Whether a KG instance identified by its URI has been released.
+
+        Args:
+            uri (URI): persistent identifier of the instance.
+            with_children (bool): whether to check if all the children of the instance
+                                  have also been released.
+
+        Returns:
+            True if the instance and (optionally) all its children have been released,
+            even if they have been modified since. Otherwise False.
+            Use :meth:`release_status` to tell whether there are unreleased changes.
+        """
+        return self.release_status(uri, with_children=with_children) in ("RELEASED", "HAS_CHANGED")
 
     @translate_network_errors
     def release(self, uri: str):
