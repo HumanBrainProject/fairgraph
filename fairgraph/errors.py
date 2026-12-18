@@ -53,3 +53,10 @@ class KGConnectionError(Exception):
     reported an error"""
 
     pass
+
+
+class KGServerError(Exception):
+    """Raised when the KG reports an internal error (an HTTP status of 500 or above),
+    which is often transient"""
+
+    pass
