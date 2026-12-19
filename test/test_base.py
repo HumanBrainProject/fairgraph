@@ -961,3 +961,37 @@ class TestFromId:
 
         assert obj is not None
         assert obj.__class__.__name__ == "Model"
+
+
+class TestRelease:
+    """Releasing a node must also release changes made since it was last released."""
+
+    uri = "https://kg.ebrains.eu/api/instances/00000000-0000-0000-0000-000000000001"
+
+    @pytest.mark.parametrize(
+        "status,expect_release", [("UNRELEASED", True), ("HAS_CHANGED", True), ("RELEASED", False)]
+    )
+    def test_release(self, status, expect_release, mock_client, mocker):
+        mocker.patch.object(mock_client, "release_status", return_value=status, create=True)
+        release = mocker.patch.object(mock_client, "release", create=True)
+        KGProxy(MockKGObject, self.uri).release(mock_client)
+        assert release.called == expect_release
+
+    def test_release_with_children(self, mock_client, mocker):
+        statuses = {"parent": "RELEASED", "child1": "HAS_CHANGED", "child2": "RELEASED"}
+        children = [KGProxy(MockKGObject, f"{self.uri[:-1]}{i}") for i in (2, 3)]
+        ids = {self.uri: "parent", children[0].id: "child1", children[1].id: "child2"}
+        mocker.patch.object(mock_client, "release_status", side_effect=lambda uri: statuses[ids[uri]], create=True)
+        release = mocker.patch.object(mock_client, "release", create=True)
+        parent = KGProxy(MockKGObject, self.uri)
+        mocker.patch.object(KGProxy, "children", return_value=children)
+        parent.release(mock_client, with_children=True)
+        assert [c.args[0] for c in release.call_args_list] == [children[0].id]
+
+    def test_is_released_includes_has_changed(self, mocker):
+        from fairgraph.client import KGClient
+
+        client = mocker.Mock(spec=KGClient)
+        for status, expected in [("RELEASED", True), ("HAS_CHANGED", True), ("UNRELEASED", False)]:
+            client.release_status.return_value = status
+            assert KGClient.is_released(client, self.uri) is expected
