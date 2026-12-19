@@ -40,7 +40,7 @@ except ImportError:
 
 from openminds.registry import lookup_type
 
-from .errors import AuthenticationError, AuthorizationError, KGConnectionError, ResourceExistsError
+from .errors import AuthenticationError, AuthorizationError, KGConnectionError, KGServerError, ResourceExistsError
 from .utility import as_list, handle_scope_keyword
 from .base import OPENMINDS_VERSION
 
@@ -84,7 +84,8 @@ def translate_network_errors(method):
 
 
 def retry_on_connection_error(method):
-    """Retry a KGClient method a few times if it raises KGConnectionError.
+    """Retry a KGClient method a few times if it raises KGConnectionError, or KGServerError
+    (the KG can fail a request with a 500 error that succeeds when sent again).
 
     Only apply this to methods that are read-only or execute a query without persisting
     anything. Retrying a request that modifies the KG risks duplicating or corrupting
@@ -97,11 +98,12 @@ def retry_on_connection_error(method):
         for attempt in range(self._max_retries + 1):
             try:
                 return method(self, *args, **kwargs)
-            except KGConnectionError as err:
+            except (KGConnectionError, KGServerError) as err:
                 if attempt < self._max_retries:
                     wait = (2**attempt) * self._retry_backoff
                     logger.warning(
-                        "Retrying KG request after connection error (attempt %d/%d), waiting %.1fs: %s",
+                        "Retrying KG request after %s (attempt %d/%d), waiting %.1fs: %s",
+                        "connection error" if isinstance(err, KGConnectionError) else "server error",
                         attempt + 1,
                         self._max_retries,
                         wait,
@@ -263,10 +265,11 @@ class KGClient(object):
             Leave unset to keep whatever timeout is currently in effect.
         max_retries (int, default 2): how many times to retry a request that fails with
             KGConnectionError (a lost connection, or no response within request_timeout),
-            using exponential backoff. Only applied to read-only or query-only methods
-            (e.g. query, list, instance_from_full_uri, user_info), never to methods that
-            modify the KG (e.g. create_new_instance, update_instance, delete_instance,
-            release), since retrying a write risks duplicating or corrupting data if the
+            or with KGServerError (an internal error in the KG), using exponential backoff.
+            Only applied to read-only or query-only methods (e.g. query, list,
+            instance_from_full_uri, user_info), never to methods that modify the KG
+            (e.g. create_new_instance, update_instance, delete_instance, release),
+            since retrying a write risks duplicating or corrupting data if the
             original request actually succeeded but its response was lost.
         retry_backoff (float, default 5.0): base number of seconds to wait before the first
             retry; each subsequent retry doubles the wait (5s, 10s, 20s, ...).
@@ -404,6 +407,8 @@ class KGClient(object):
                 return response
             elif response.error.code == 409:
                 raise ResourceExistsError(f"{response} {error_context}")
+            elif response.error.code >= 500:
+                raise KGServerError(f"Error: {response.error} {error_context}")
             else:
                 raise Exception(f"Error: {response.error} {error_context}")
         else:
@@ -936,6 +941,8 @@ class KGClient(object):
                 raise AuthenticationError()
             elif response.error.code == 403:
                 raise AuthorizationError()
+            elif response.error.code >= 500:
+                raise KGServerError(f"Error: {response.error} user_info()")
             else:
                 raise Exception(response.error)
         return self._user_info
@@ -1071,6 +1078,8 @@ class KGClient(object):
         release_status = handle_scope_keyword(scope, release_status)
         result = self._kg_client.types.list(space=space_name, stage=STAGE_MAP[release_status])
         if result.error:
+            if result.error.code >= 500:
+                raise KGServerError(f"Error: {result.error} space_info(space_name={space_name})")
             raise Exception(result.error)
         response = {}
         for item in result.data:
@@ -1200,6 +1209,8 @@ class KGClient(object):
         )
         if response.data in ("RELEASED", "UNRELEASED", "HAS_CHANGED"):
             return getattr(response.data, "value", response.data)
+        elif response.error and response.error.code >= 500:
+            raise KGServerError(f"Error: {response.error} release_status(uri={uri})")
         else:
             raise AuthorizationError("You are not able to access the release status")
 

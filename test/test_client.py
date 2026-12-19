@@ -8,7 +8,13 @@ from kg_core.response import Error as KGError
 from fairgraph.kgobject import KGObject
 from fairgraph.kgproxy import KGProxy
 from fairgraph.queries import Query, QueryProperty, Filter
-from fairgraph.errors import AuthenticationError, AuthorizationError, KGConnectionError, ResourceExistsError
+from fairgraph.errors import (
+    AuthenticationError,
+    AuthorizationError,
+    KGConnectionError,
+    KGServerError,
+    ResourceExistsError,
+)
 from fairgraph.base import OPENMINDS_VERSION
 from fairgraph.client import KGClient
 from .utils import (
@@ -407,6 +413,29 @@ class TestRetryOnConnectionError:
         with pytest.raises(KGConnectionError):
             offline_kg_client.delete_instance(fake_id)
         offline_kg_client._kg_client.instances.delete.assert_called_once()
+
+    def test_retryable_method_recovers_after_server_error(self, offline_kg_client, mocker):
+        mocker.patch("fairgraph.client.sleep")
+        mocker.patch.object(
+            offline_kg_client._kg_client.instances,
+            "list",
+            side_effect=[MockKGResponse([], error=KGError(code=500)), MockKGResponse([])],
+        )
+        response = offline_kg_client.list("https://openminds.om-i.org/types/File")
+        assert response.data == []
+        assert offline_kg_client._kg_client.instances.list.call_count == 2
+
+    def test_mutating_method_does_not_retry_after_server_error(self, offline_kg_client, mocker):
+        mocker.patch("fairgraph.client.sleep")
+        mocker.patch.object(
+            offline_kg_client._kg_client.instances,
+            "contribute_to_partial_replacement",
+            return_value=MockKGResponse([], error=KGError(code=500)),
+        )
+        fake_id = "00000000-0000-0000-0000-000000000000"
+        with pytest.raises(KGServerError):
+            offline_kg_client.update_instance(fake_id, {})
+        offline_kg_client._kg_client.instances.contribute_to_partial_replacement.assert_called_once()
 
 
 class TestCacheInvalidationOnWrite:
