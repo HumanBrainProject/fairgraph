@@ -981,9 +981,7 @@ class TestRelease:
         statuses = {"parent": "RELEASED", "child1": "HAS_CHANGED", "child2": "RELEASED"}
         children = [KGProxy(MockKGObject, f"{self.uri[:-1]}{i}") for i in (2, 3)]
         ids = {self.uri: "parent", children[0].id: "child1", children[1].id: "child2"}
-        mocker.patch.object(
-            mock_client, "release_status", side_effect=lambda uri: statuses[ids[uri]], create=True
-        )
+        mocker.patch.object(mock_client, "release_status", side_effect=lambda uri: statuses[ids[uri]], create=True)
         release = mocker.patch.object(mock_client, "release", create=True)
         parent = KGProxy(MockKGObject, self.uri)
         mocker.patch.object(KGProxy, "children", return_value=children)
