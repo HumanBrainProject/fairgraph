@@ -941,6 +941,8 @@ class KGClient(object):
                 raise AuthenticationError()
             elif response.error.code == 403:
                 raise AuthorizationError()
+            elif response.error.code >= 500:
+                raise KGServerError(f"Error: {response.error} user_info()")
             else:
                 raise Exception(response.error)
         return self._user_info
@@ -1076,6 +1078,8 @@ class KGClient(object):
         release_status = handle_scope_keyword(scope, release_status)
         result = self._kg_client.types.list(space=space_name, stage=STAGE_MAP[release_status])
         if result.error:
+            if result.error.code >= 500:
+                raise KGServerError(f"Error: {result.error} space_info(space_name={space_name})")
             raise Exception(result.error)
         response = {}
         for item in result.data:
@@ -1205,6 +1209,8 @@ class KGClient(object):
         )
         if response.data in ("RELEASED", "UNRELEASED", "HAS_CHANGED"):
             return getattr(response.data, "value", response.data)
+        elif response.error and response.error.code >= 500:
+            raise KGServerError(f"Error: {response.error} release_status(uri={uri})")
         else:
             raise AuthorizationError("You are not able to access the release status")
 

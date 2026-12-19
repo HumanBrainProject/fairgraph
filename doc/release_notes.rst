@@ -177,7 +177,9 @@ Connection robustness
   a lower-level exception.
 
 - Read-only requests to the KG (e.g., :meth:`~fairgraph.KGObject.list`) are now retried
-  automatically if they fail with a connection error. This helps with
+  automatically if they fail with a connection error, or with an internal error in the KG
+  (an HTTP status of 500 or above, reported as the new :exc:`~fairgraph.errors.KGServerError`).
+  This helps with
   queries that are naturally slow (e.g., against types with very many instances, such as ``File``),
   where transient connection errors or timeouts are common but often succeed on a second attempt.
   The new ``max_retries`` (default 2) and ``retry_backoff`` (default 5s) constructor arguments to
