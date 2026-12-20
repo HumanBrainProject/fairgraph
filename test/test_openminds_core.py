@@ -2385,3 +2385,46 @@ def test_collection_upload_retries_after_lost_connection(mock_client, tmp_path, 
     collection.upload(mock_client, default_space="common", upload_log_path=str(tmp_path / "upload_log.txt"))
     assert len(calls) == 2
     assert len(mock_client.instances) == 1
+
+
+def test_collection_upload_default_log_is_specific_to_the_collection(mock_client, tmp_path, monkeypatch):
+    # both collections number their nodes from "_:000000", so a shared log would make
+    # the second upload skip its person, and link to the first collection's person
+    monkeypatch.chdir(tmp_path)
+    first = Collection(omcore.Person(given_name="Ada", family_name="Lovelace"))
+    second = Collection(omcore.Person(given_name="Charles", family_name="Babbage"))
+    assert list(first.nodes) == list(second.nodes) == ["_:000000"]
+    first.upload(mock_client, default_space="common")
+    second.upload(mock_client, default_space="common")
+    assert len(mock_client.instances) == 2
+    assert len(list(tmp_path.glob(".kg_upload_log.*.txt"))) == 2
+
+
+def test_collection_upload_default_log_resumes_the_same_collection(mock_client, tmp_path, monkeypatch, mocker):
+    monkeypatch.chdir(tmp_path)
+
+    def make_collection():
+        return Collection(
+            omcore.Person(given_name="Ada", family_name="Lovelace"),
+            omcore.Person(given_name="Charles", family_name="Babbage"),
+        )
+
+    save = omcore.Person.save
+    calls = []
+
+    def save_then_fail(self, *args, **kwargs):
+        calls.append(self.given_name)
+        if len(calls) == 2:
+            raise ValueError("simulated failure")
+        return save(self, *args, **kwargs)
+
+    mocker.patch.object(omcore.Person, "save", save_then_fail)
+    with pytest.raises(ValueError):
+        make_collection().upload(mock_client, default_space="common")
+    assert len(mock_client.instances) == 1
+
+    # a fresh copy of the same collection, e.g. loaded again from the same file, finds the log
+    # and saves only the node that was not saved before
+    make_collection().upload(mock_client, default_space="common")
+    assert len(mock_client.instances) == 2
+    assert calls[2:] == [calls[1]]
