@@ -38,7 +38,7 @@ Bug fixes
   of the collection's contents (``.kg_upload_log.<hash>.txt``), rather than using a single ``.kg_upload_log.txt``.
   The log is keyed on the nodes' local ids, which are only unique within one collection, so a node in one
   collection could match an entry left by another, and was then skipped, with links to it redirected to an
-  unrelated KG instance.
+  unrelated KG instance. When the log causes nodes to be skipped, a warning now says how many, and names the log.
   An upload interrupted under an earlier version of fairgraph can be resumed by passing
   ``upload_log_path=".kg_upload_log.txt"``
   (`#171 <https://github.com/HumanBrainProject/fairgraph/issues/171>`_).

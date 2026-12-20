@@ -159,12 +159,22 @@ class Collection(OMCollection):
 
         # Restore KG IDs for already-uploaded nodes so that
         # cross-references from later nodes resolve correctly
-        skip_local_ids = set(id_mapping.keys())
         for node in nodes_to_save:
             if node.id in id_mapping:
                 kg_id = id_mapping[node.id]
                 if kg_id:
                     node.id = kg_id
+        # nodes recorded in the log are not saved again, whether they now have their KG id or kept a local one
+        skip_ids = set(id_mapping.keys()) | set(id_mapping.values())
+        n_skipped = sum(1 for node in nodes_to_save if node.id in skip_ids)
+        if n_skipped:
+            logger.warning(
+                "Skipping %d of %d nodes, recorded as already uploaded in the upload log %s. "
+                "Delete that file to upload them again.",
+                n_skipped,
+                len(nodes_to_save),
+                os.path.abspath(upload_log_path),
+            )
 
         if verbosity == 1:
             try:
@@ -175,7 +185,7 @@ class Collection(OMCollection):
                 nodes_to_save = tqdm.tqdm(nodes_to_save)
 
         for i, node in enumerate(nodes_to_save):
-            if node.id in skip_local_ids or (id_mapping and node.id in id_mapping.values()):
+            if node.id in skip_ids:
                 continue
 
             if verbosity == 2:
