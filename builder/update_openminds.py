@@ -359,7 +359,6 @@ DEFAULT_SPACES = {
                     "AccountInformation",  # or does this go in "restricted"?
                 ],
                 "files": [
-                    "ContentTypePattern",
                     "File",
                     "FileBundle",
                     "FilePathPattern",
@@ -405,7 +404,7 @@ DEFAULT_SPACES = {
                 "software": ["SWHID", "Software", "SoftwareVersion"],
                 "restricted": ["ContactInformation"],
                 "metadatamodel": ["MetaDataModel", "MetaDataModelVersion"],
-                "controlled": ["License", "ContentType"],
+                "controlled": ["License", "ContentType", "ContentTypePattern"],
                 "webservice": ["WebService", "WebServiceVersion"],
             }
         ),
@@ -478,7 +477,6 @@ DEFAULT_SPACES = {
                     "Location",
                 ],
                 "files": [
-                    "ContentTypePattern",
                     "File",
                     "FileBundle",
                     "FilePathPattern",
@@ -529,7 +527,7 @@ DEFAULT_SPACES = {
                 "software": ["SWHID", "Software", "SoftwareVersion", "Service"],
                 "restricted": ["ContactInformation"],
                 "metadatamodel": ["MetaDataModel", "MetaDataModelVersion"],
-                "controlled": ["License", "ContentType"],
+                "controlled": ["License", "ContentType", "ContentTypePattern"],
                 "interface": ["Interface", "InterfaceVersion", "DeployedInterface"],
                 "in-depth": [
                     "GridImage",
