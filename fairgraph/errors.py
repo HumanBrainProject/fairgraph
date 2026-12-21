@@ -60,3 +60,10 @@ class KGServerError(Exception):
     which is often transient"""
 
     pass
+
+
+class ValidationError(ValueError):
+    """Raised by `save()`, when called with the `validate` argument, if the object being saved
+    does not satisfy the requested openMINDS checks"""
+
+    pass

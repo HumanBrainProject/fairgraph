@@ -30,7 +30,8 @@ from warnings import warn
 from openminds import Collection as OMCollection
 from openminds.base import LinkedNodeEmbedding
 from .utility import ActivityLog
-from .errors import AuthenticationError, KGConnectionError
+from .errors import AuthenticationError, KGConnectionError, ValidationError
+from .node import check_validate_argument
 
 logger = logging.getLogger("fairgraph")
 
@@ -93,6 +94,7 @@ class Collection(OMCollection):
         max_retries=5,
         upload_log_path=None,
         existence_match="equals",
+        validate=(),
     ):
         """
         Save the nodes in the collection to the Knowledge Graph.
@@ -129,6 +131,11 @@ class Collection(OMCollection):
                 With "normalized", for example, a person called "Emilie du Chatelet" matches an existing
                 "Émilie du Châtelet". See `KGObject.exists()`. Since nodes are saved with `ignore_duplicates=True`,
                 if several instances match equally well, the first one found is used.
+            validate (tuple of str, optional): Which openMINDS constraints to check (see `KGObject.save()`).
+                Every node is checked before any is saved, and if any check fails,
+                a `ValidationError` is raised, listing all the failures, and nothing is uploaded.
+                The default, an empty tuple, makes no checks, but failures of the "type" and "value" checks
+                are reported according to the error handling setting, as by `KGObject.save()`.
 
         Returns:
             An `ActivityLog`, recording what was done with each node.
@@ -138,6 +145,15 @@ class Collection(OMCollection):
             for node in self.sort_nodes_for_upload()
             if not node.id.startswith("https://openminds.om-i.org/instances")
         ]
+        checks = check_validate_argument(validate)
+        if checks:
+            failures = [
+                f"{node.__class__.__name__} {node.id}: {failure}"
+                for node in nodes_to_save
+                for failure in node._validation_failures(checks)
+            ]
+            if failures:
+                raise ValidationError("Cannot upload the collection:\n" + "\n".join(failures))
         activity_log = ActivityLog()
         if upload_log_path is None:
             upload_log_path = f".kg_upload_log.{self._fingerprint()}.txt"
@@ -205,10 +221,13 @@ class Collection(OMCollection):
                         ignore_duplicates=True,
                         activity_log=activity_log,
                         existence_match=existence_match,
+                        validate=validate,
                     )
                     with open(upload_log_path, "a") as fp:
                         fp.write(f"{original_node_id}\t{node.id}\n")
                     break
+                except ValidationError:
+                    raise
                 except AuthenticationError as err:
                     if attempt < max_retries:
                         logger.warning(

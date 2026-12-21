@@ -25,7 +25,7 @@ import logging
 import numbers
 from uuid import UUID
 from warnings import warn
-from typing import Any, Tuple, Dict, List, Optional, TYPE_CHECKING, Union
+from typing import Any, Tuple, Dict, Iterable, List, Optional, TYPE_CHECKING, Union
 
 from requests.exceptions import HTTPError
 
@@ -42,10 +42,16 @@ from openminds.base import LinkedNodeEmbedding
 
 from .utility import expand_uri, as_list, expand_filter, ActivityLog, normalize_data, handle_scope_keyword
 from .queries import Query, QueryProperty, Regex
-from .errors import AuthorizationError, ResourceExistsError, CannotBuildExistenceQuery, KGConnectionError
+from .errors import (
+    AuthorizationError,
+    ResourceExistsError,
+    CannotBuildExistenceQuery,
+    KGConnectionError,
+    ValidationError,
+)
 from .caching import generate_cache_key
 from .client import OPENMINDS_INSTANCE_NAMESPACE
-from .base import ErrorHandling, Releasable, JSONdict
+from .base import ErrorHandling, Releasable, JSONdict, is_validation_suppressed
 from .utility.name_matching import (
     KG_NAMELIKE_PROPERTIES,
     MATCH_TYPES,
@@ -53,7 +59,7 @@ from .utility.name_matching import (
     names_equivalent,
     narrow_by_name,
 )
-from .node import KGNode, check_existence_match
+from .node import KGNode, check_existence_match, check_validate_argument, REPORTED_CHECKS
 from .kgproxy import KGProxy
 from .kgquery import KGQuery
 
@@ -1009,6 +1015,7 @@ class KGObject(KGNode, Releasable):
         ignore_auth_errors: bool = False,
         ignore_duplicates: bool = False,
         existence_match: str = "equals",
+        validate: Iterable[str] = (),
     ):
         """
         Store the current object in the Knowledge Graph, either updating an existing instance
@@ -1031,12 +1038,38 @@ class KGObject(KGNode, Releasable):
                 so an object with the name "FOO" will overwrite an existing object with the name "FOO-BAR"),
                 or "normalized" (the values must be the same, ignoring case, accents and differences in whitespace).
                 See `exists()` for details.
+            validate (tuple of str, optional): Which openMINDS constraints to check before saving:
+                any of "required", "type", "multiplicity" and "value" (e.g. that an IRI is valid).
+                If any check fails, a `ValidationError` is raised and nothing is saved,
+                whatever the error handling setting (see `set_error_handling()`).
+                The default, an empty tuple, makes no checks, so that content that does not conform to openMINDS
+                can be saved. A future release will make some checks by default. Until then, failures of
+                the "type" and "value" checks are reported according to the error handling setting
+                (see `set_error_handling()`), and the object is saved. The checks apply to this object and
+                the objects embedded in it. With `recursive=True`, each linked object that is saved
+                is checked when it is saved.
 
         Raises:
             - An `AuthorizationError` if the current user is not authorized to perform the requested operation.
+            - A `ValidationError` if `validate` is given, and the object does not satisfy the requested checks.
 
         """
         check_existence_match(existence_match)
+        checks = check_validate_argument(validate)
+        if checks:
+            failures = self._validation_failures(checks)
+            if failures:
+                raise ValidationError(f"Cannot save {self!r}: {'; '.join(failures)}")
+        planned_checks = tuple(check for check in REPORTED_CHECKS if check not in checks)
+        if planned_checks and self.error_handling != ErrorHandling.none and not is_validation_suppressed():
+            failures = self._validation_failures(planned_checks)
+            if failures:
+                ErrorHandling.handle_violation(
+                    self.error_handling,
+                    f"Saving {self!r}, which fails openMINDS checks that save() may make by default in "
+                    f"a future release, refusing to save it: {'; '.join(failures)}. "
+                    f"To make these checks now, use save(..., validate={REPORTED_CHECKS!r}).",
+                )
         # Done first, so that the existence query, the data that is sent and the comparison with
         # the remote data all use the same values. The object is changed in place on purpose:
         # afterwards it is identical to what is stored in the KG.
@@ -1083,6 +1116,7 @@ class KGObject(KGNode, Releasable):
                             activity_log=activity_log,
                             ignore_duplicates=ignore_duplicates,
                             existence_match=existence_match,
+                            validate=validate,
                         )
         if space is None:
             if self.space is None:

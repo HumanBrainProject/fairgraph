@@ -372,6 +372,8 @@ as :attr:`file_repository`. Reverse properties, like :attr:`is_version_of` in th
 can be followed with ``follow_links`` in the same way as ordinary ones.
 
 
+.. _error-handling:
+
 Error handling
 ==============
 
@@ -396,6 +398,11 @@ to send warning messages to the Python logging system::
     import fairgraph
     fairgraph.set_error_handling(None)
     fairgraph.openminds.core.set_error_handling("log")
+
+These settings control what happens when a value is assigned, or an object is created or loaded,
+and how :meth:`save()` reports failures of the checks it may make by default in a future release.
+To check an object when it is saved, and refuse to save it if a check fails, use the ``validate`` argument
+of :meth:`save()` (see :doc:`creatingupdating`).
 
 
 .. _`KG Editor`: https://editor.kg.ebrains.eu

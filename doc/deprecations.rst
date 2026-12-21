@@ -74,3 +74,25 @@ Currently deprecated
    ``fairgraph.EmbeddedMetadata`` is not the same as ``openminds.base.EmbeddedMetadata``,
    the base class for embedded nodes in the openMINDS Python library, which is not deprecated.
    Likewise, ``fairgraph.registry.Node`` is not ``openminds.base.Node``.
+
+
+Planned changes of default
+==========================
+
+Some defaults will change in a future release. Where the new default would make a difference,
+this is reported according to the error handling setting (see :ref:`error-handling`),
+with a message that says how to adopt the new behaviour now.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 25 25 15
+
+   * - Default
+     - Currently
+     - In future
+     - Reported since
+   * - ``validate`` argument of :meth:`KGObject.save() <fairgraph.KGObject.save>`
+       and :meth:`Collection.upload() <fairgraph.Collection.upload>`
+     - no checks
+     - some checks (see :doc:`creatingupdating`)
+     - 0.17.0

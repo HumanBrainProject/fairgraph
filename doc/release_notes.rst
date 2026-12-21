@@ -6,6 +6,8 @@ Release notes
 Version 0.17.0
 ==============
 
+This release requires openMINDS 0.7.0 (``openminds>=0.7.0``).
+
 Matching names when saving
 --------------------------
 
@@ -22,6 +24,22 @@ Matching names when saving
 
 - :meth:`Collection.upload() <fairgraph.Collection.upload>` accepts ``existence_match``,
   which it passes on to :meth:`~fairgraph.KGObject.save` for each node.
+
+Validating before saving
+------------------------
+
+- :meth:`~fairgraph.KGObject.save` and :meth:`Collection.upload() <fairgraph.Collection.upload>` accept
+  a ``validate`` argument, the openMINDS checks to make before saving: any of ``"type"``, ``"required"``,
+  ``"multiplicity"`` and ``"value"``. If a check fails, a new :exc:`~fairgraph.errors.ValidationError`
+  is raised, and nothing is saved, whatever the error handling setting. ``Collection.upload()`` checks every node
+  before uploading any. This catches mistakes such as giving a person's id, rather than the person,
+  for ``performed_by``, which would otherwise be stored as a string rather than as a link
+  (`#190 <https://github.com/HumanBrainProject/fairgraph/issues/190>`_).
+
+- By default, nothing is checked, as before. A future release will make some checks by default.
+  Until then, failures of the ``"type"`` and ``"value"`` checks are reported when an object is saved,
+  according to the error handling setting (by default, they are logged). See :doc:`creatingupdating`
+  and :doc:`deprecations`.
 
 IRIs, dates and times given as strings
 --------------------------------------
