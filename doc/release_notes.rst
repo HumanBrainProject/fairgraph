@@ -34,6 +34,15 @@ Bug fixes
 - For the same reason, :meth:`Collection.upload() <fairgraph.Collection.upload>` once again retries saving a node
   after a lost connection or a timeout, instead of stopping at the first one.
 
+- By default, :meth:`Collection.upload() <fairgraph.Collection.upload>` now names its resume log after a hash
+  of the collection's contents (``.kg_upload_log.<hash>.txt``), rather than using a single ``.kg_upload_log.txt``.
+  The log is keyed on the nodes' local ids, which are only unique within one collection, so a node in one
+  collection could match an entry left by another, and was then skipped, with links to it redirected to an
+  unrelated KG instance. When the log causes nodes to be skipped, a warning now says how many, and names the log.
+  An upload interrupted under an earlier version of fairgraph can be resumed by passing
+  ``upload_log_path=".kg_upload_log.txt"``
+  (`#171 <https://github.com/HumanBrainProject/fairgraph/issues/171>`_).
+
 - :meth:`~fairgraph.KGObject.modified_data` no longer reports unchanged embedded objects, such as a person's
   affiliations, as modified, so :meth:`~fairgraph.KGObject.save` no longer sends needless updates for them.
   The KG returns the type of an embedded object as a list, which was compared with the single type held locally.

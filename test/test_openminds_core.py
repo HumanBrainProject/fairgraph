@@ -1,5 +1,6 @@
 import os
 import json
+import logging
 from random import randint
 from uuid import UUID
 from copy import deepcopy
@@ -2385,3 +2386,57 @@ def test_collection_upload_retries_after_lost_connection(mock_client, tmp_path, 
     collection.upload(mock_client, default_space="common", upload_log_path=str(tmp_path / "upload_log.txt"))
     assert len(calls) == 2
     assert len(mock_client.instances) == 1
+
+
+def test_collection_upload_default_log_is_specific_to_the_collection(mock_client, tmp_path, monkeypatch):
+    # both collections number their nodes from "_:000000", so a shared log would make
+    # the second upload skip its person, and link to the first collection's person
+    monkeypatch.chdir(tmp_path)
+    first = Collection(omcore.Person(given_name="Ada", family_name="Lovelace"))
+    second = Collection(omcore.Person(given_name="Charles", family_name="Babbage"))
+    assert list(first.nodes) == list(second.nodes) == ["_:000000"]
+    first.upload(mock_client, default_space="common")
+    second.upload(mock_client, default_space="common")
+    assert len(mock_client.instances) == 2
+    assert len(list(tmp_path.glob(".kg_upload_log.*.txt"))) == 2
+
+
+def test_collection_upload_default_log_resumes_the_same_collection(mock_client, tmp_path, monkeypatch, mocker, caplog):
+    monkeypatch.chdir(tmp_path)
+
+    def make_collection():
+        return Collection(
+            omcore.Person(given_name="Ada", family_name="Lovelace"),
+            omcore.Person(given_name="Charles", family_name="Babbage"),
+        )
+
+    save = omcore.Person.save
+    calls = []
+
+    def save_then_fail(self, *args, **kwargs):
+        calls.append(self.given_name)
+        if len(calls) == 2:
+            raise ValueError("simulated failure")
+        return save(self, *args, **kwargs)
+
+    mocker.patch.object(omcore.Person, "save", save_then_fail)
+    with pytest.raises(ValueError):
+        make_collection().upload(mock_client, default_space="common")
+    assert len(mock_client.instances) == 1
+
+    # a fresh copy of the same collection, e.g. loaded again from the same file, finds the log
+    # and saves only the node that was not saved before, saying how many it skipped
+    with caplog.at_level(logging.WARNING, logger="fairgraph"):
+        make_collection().upload(mock_client, default_space="common")
+    assert len(mock_client.instances) == 2
+    assert calls[2:] == [calls[1]]
+    (message,) = [record.getMessage() for record in caplog.records if "already uploaded" in record.getMessage()]
+    assert message.startswith("Skipping 1 of 2 nodes")
+
+
+def test_collection_upload_does_not_report_skips_without_a_log(mock_client, tmp_path, monkeypatch, caplog):
+    monkeypatch.chdir(tmp_path)
+    collection = Collection(omcore.Person(given_name="Ada", family_name="Lovelace"))
+    with caplog.at_level(logging.WARNING, logger="fairgraph"):
+        collection.upload(mock_client, default_space="common")
+    assert not [record for record in caplog.records if "already uploaded" in record.getMessage()]
