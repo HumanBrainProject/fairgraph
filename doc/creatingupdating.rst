@@ -23,6 +23,12 @@ To update a node, edit the attributes of the corresponding Python object, then :
 
 (Note that for updating existing objects you don't need to specify the space.)
 
+A plain string may also be given for a property that takes an IRI, such as ``homepage``: ``sv.homepage = "https://numpy.org"``
+is converted to ``IRI("https://numpy.org")``. Similarly, a string in ISO 8601 form given for a property that takes
+a date, a date and time, or a time, such as ``"2024-01-01"`` or ``"2024-01-01T12:30:00"``, is converted to a
+:class:`~datetime.date`, :class:`~datetime.datetime` or :class:`~datetime.time`.
+Other strings are kept as they are. Either way, the value saved to the KG is the same.
+
 .. note:: Before saving, **fairgraph** removes leading and trailing whitespace
           from properties that contain text (including those of embedded nodes).
           In single-line properties, such as names, each run of whitespace within the text,

@@ -23,6 +23,24 @@ Matching names when saving
 - :meth:`Collection.upload() <fairgraph.Collection.upload>` accepts ``existence_match``,
   which it passes on to :meth:`~fairgraph.KGObject.save` for each node.
 
+IRIs, dates and times given as strings
+--------------------------------------
+
+- A plain string assigned to a property that takes an IRI, such as ``File.iri`` or ``homepage``,
+  is now converted to an :class:`~openminds.IRI`, so ``File(iri="https://...")`` holds the same value as
+  ``File(iri=IRI("https://..."))``, and as an object fetched from the KG.
+  Likewise, a string assigned to a property that takes a date, a date and time, or a time is converted
+  to a :class:`~datetime.date`, :class:`~datetime.datetime` or :class:`~datetime.time`, if it is in the
+  ISO 8601 form that the value is stored as (e.g. "2024-01-01", or "2024-01-01T12:30:00"); otherwise it is
+  left as it is. In either case, what is saved to the KG is unchanged.
+  Note that an :class:`~openminds.IRI` is not equal to a string: to compare such a value with a string,
+  use ``str(file.iri)`` or compare with ``IRI("https://...")``
+  (`#190 <https://github.com/HumanBrainProject/fairgraph/issues/190>`_).
+
+- With ``existence_match="normalized"``, :meth:`~fairgraph.KGObject.exists` and :meth:`~fairgraph.KGObject.save`
+  now compare IRIs in the existence query, such as ``File.iri``, with the stored values as they do strings.
+  Previously, an object given an IRI as a string was never matched.
+
 Bug fixes
 ---------
 

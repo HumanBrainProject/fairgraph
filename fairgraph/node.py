@@ -45,6 +45,7 @@ from .utility import (
 )
 from .utility.name_matching import build_normalized_regex
 from .utility.whitespace import normalize_property_value
+from .utility.conversion import convert_property_value
 
 if TYPE_CHECKING:
     from .client import KGClient
@@ -128,6 +129,10 @@ class KGNode(Resolvable, metaclass=NodeMeta):  # KGObject and KGEmbedded
             else:
                 super().__setattr__(name, value)
         else:
+            # plain strings given for IRI, date, datetime and time properties are converted,
+            # where this leaves the JSON-LD unchanged, so that they are held as they would be
+            # in an object fetched from the KG
+            value = convert_property_value(prop, value)
             # validation can be costly, so skip it when any failures would be ignored
             if (
                 self.error_handling != ErrorHandling.none
