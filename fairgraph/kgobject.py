@@ -73,6 +73,15 @@ EXISTENCE_QUERY_SIZE = 2
 _ignoring_unexpected_keys: ContextVar[bool] = ContextVar("_ignoring_unexpected_keys", default=False)
 
 
+def _as_text(value: Any) -> Optional[str]:
+    """Return a string value, or the string of an IRI, as text to be compared; otherwise None."""
+    if isinstance(value, IRI):
+        return value.value
+    if isinstance(value, str):
+        return value
+    return None
+
+
 class KGObject(KGNode, Releasable):
     """
     Base class for Knowledge Graph objects.
@@ -773,15 +782,15 @@ class KGObject(KGNode, Releasable):
     def _confirm_normalized_matches(self, client: KGClient, instances: List[JSONdict]) -> List[JSONdict]:
         """
         From the instances found by a "normalized" existence query, which is only a pre-filter, keep those whose
-        string values really are equivalent to the local ones (see `names_equivalent()`).
+        string (or IRI) values really are equivalent to the local ones (see `names_equivalent()`).
 
         If exactly one of these also matches exactly (ignoring case, as with `existence_match="equals"`),
         only that one is returned.
         """
         local_values = {
-            property_name: getattr(self, property_name, None)
+            property_name: _as_text(getattr(self, property_name, None))
             for property_name in self.existence_query_properties or ()
-            if isinstance(getattr(self, property_name, None), str)
+            if _as_text(getattr(self, property_name, None)) is not None
         }
         if not local_values:
             return instances
@@ -792,7 +801,7 @@ class KGObject(KGNode, Releasable):
             if data is None:
                 continue
             stored_values = self.__class__._deserialize_data(data)
-            pairs = [(stored_values.get(name, None), local) for name, local in local_values.items()]
+            pairs = [(_as_text(stored_values.get(name, None)), local) for name, local in local_values.items()]
             if all(isinstance(stored, str) and names_equivalent(stored, local) for stored, local in pairs):
                 confirmed.append(instance)
                 if all(stored.lower() == local.lower() for stored, local in pairs):
@@ -878,7 +887,7 @@ class KGObject(KGNode, Releasable):
     def _adopt_matched_values(self, data: JSONdict, existence_match: str):
         """
         After an existence query has matched this object with the instance in `data`, replace the local value
-        of each property in the existence query whose value is a string with the stored one, where the two
+        of each property in the existence query whose value is a string (or an IRI) with the stored one, where the two
         differ only in ways the query ignores: case, and, with `existence_match="contains"`, the rest of the
         stored value, and, with `existence_match="normalized"`, accents and whitespace. Other properties are not changed.
 
@@ -890,16 +899,17 @@ class KGObject(KGNode, Releasable):
 
         stored_values = self.__class__._deserialize_data(data)
         for property_name in self.existence_query_properties:
-            local_value = getattr(self, property_name, None)
             stored_value = stored_values.get(property_name, None)
-            if not (isinstance(local_value, str) and isinstance(stored_value, str)) or local_value == stored_value:
+            local_value = _as_text(getattr(self, property_name, None))
+            stored_text = _as_text(stored_value)
+            if local_value is None or stored_text is None or local_value == stored_text:
                 continue
             if existence_match == "contains":
-                matched = local_value.lower() in stored_value.lower()
+                matched = local_value.lower() in stored_text.lower()
             elif existence_match == "normalized":
-                matched = names_equivalent(stored_value, local_value)
+                matched = names_equivalent(stored_text, local_value)
             else:
-                matched = local_value.lower() == stored_value.lower()
+                matched = local_value.lower() == stored_text.lower()
             if matched:
                 setattr(self, property_name, stored_value)
 
