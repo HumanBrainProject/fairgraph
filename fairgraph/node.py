@@ -13,7 +13,7 @@
 # limitations under the License.
 
 from __future__ import annotations
-from typing import TYPE_CHECKING, Optional, Dict, List, Union, Any
+from typing import TYPE_CHECKING, Optional, Dict, Iterable, List, Tuple, Union, Any
 from copy import copy
 from itertools import chain
 import logging
@@ -64,6 +64,32 @@ def check_existence_match(existence_match: str):
         raise ValueError(
             f"Invalid value for existence_match: {existence_match!r}. Must be one of {', '.join(EXISTENCE_MATCH_MODES)}"
         )
+
+
+# The checks that `save(validate=...)` can make, with the names used by openMINDS' `validate()`
+VALIDATION_CHECKS = ("required", "type", "multiplicity", "value")
+# Checks that `save()` makes even when they are not requested, reporting any failures according to
+# the error handling setting. In future, some or all of them may become the default for `validate`.
+REPORTED_CHECKS = ("type", "value")
+
+
+def check_validate_argument(validate: Iterable[str]) -> Tuple[str, ...]:
+    """
+    Check the value of the `validate` argument of `save()`, returning it as a tuple.
+    """
+    if isinstance(validate, str):
+        raise TypeError(
+            f"validate must be a tuple of check names, e.g. ({validate!r},), not a string. "
+            f"Possible checks: {', '.join(VALIDATION_CHECKS)}"
+        )
+    checks = tuple(validate)
+    unknown = [check for check in checks if check not in VALIDATION_CHECKS]
+    if unknown:
+        raise ValueError(
+            f"Unknown validation check(s): {', '.join(map(repr, unknown))}. "
+            f"Possible checks: {', '.join(VALIDATION_CHECKS)}"
+        )
+    return checks
 
 
 class KGNode(Resolvable, metaclass=NodeMeta):  # KGObject and KGEmbedded
@@ -145,6 +171,34 @@ class KGNode(Resolvable, metaclass=NodeMeta):  # KGObject and KGEmbedded
                     ErrorHandling.handle_violation(self.error_handling, errmsg)
             super().__setattr__(name, value)
 
+    def _validation_failures(self, checks: Iterable[str]) -> List[str]:
+        """
+        Check this node, and the nodes embedded in it, against the given openMINDS constraints
+        (some or all of `VALIDATION_CHECKS`), returning a description of each failure.
+
+        Linked nodes are not checked, since they are saved, and checked, separately.
+        """
+        ignore = [check for check in VALIDATION_CHECKS if check not in checks]
+        failures = [
+            message
+            for check, messages in self.validate(ignore=ignore, follow_links=False).items()
+            if check in checks
+            for message in messages
+        ]
+        if failures and "type" in checks and self._has_id_in_place_of_link():
+            failures.append(
+                "to link to an existing object, give the object itself, or a KGProxy, not its id or a string"
+            )
+        return failures
+
+    def _has_id_in_place_of_link(self) -> bool:
+        """Whether a property that only accepts links to other objects has been given a string."""
+        for prop in self.properties:
+            if all(isinstance(t, type) and issubclass(t, Releasable) for t in prop.types):
+                if any(isinstance(item, str) for item in as_list(getattr(self, prop.name, None))):
+                    return True
+        return False
+
     @classmethod
     def get_property(cls, name):
         return cls._property_lookup[name]
@@ -166,6 +220,7 @@ class KGNode(Resolvable, metaclass=NodeMeta):  # KGObject and KGEmbedded
         ignore_auth_errors: bool = False,
         ignore_duplicates: bool = False,
         existence_match: str = "equals",
+        validate: Iterable[str] = (),
     ):
         raise NotImplementedError("This should be implemented by subclasses")
 
