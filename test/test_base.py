@@ -388,7 +388,7 @@ class TestKGObject(object):
         obj = self._construct_object_all_properties()
         prop = obj._property_lookup["an_optional_string"]
         calls = []
-        monkeypatch.setattr(prop, "validate", lambda value: calls.append(value) or {})
+        monkeypatch.setattr(prop, "validate", lambda value, **kwargs: calls.append(value) or {})
         obj.an_optional_string = "lime"
         assert calls == ["lime"]
         monkeypatch.setattr(MockKGObject, "error_handling", ErrorHandling.none)

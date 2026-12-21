@@ -6,6 +6,8 @@ Release notes
 Version 0.17.0
 ==============
 
+This release requires openMINDS 0.7.0 (``openminds>=0.7.0``).
+
 Matching names when saving
 --------------------------
 
@@ -40,6 +42,22 @@ IRIs, dates and times given as strings
 - With ``existence_match="normalized"``, :meth:`~fairgraph.KGObject.exists` and :meth:`~fairgraph.KGObject.save`
   now compare IRIs in the existence query, such as ``File.iri``, with the stored values as they do strings.
   Previously, an object given an IRI as a string was never matched.
+
+Clearer validation messages
+---------------------------
+
+- When a value assigned to a property does not conform to openMINDS, the message now names the class and
+  the property, gives the path to a failure in an embedded node, and gives the object's id if it has one,
+  e.g. ``Person.affiliations.member_of: Expected Consortium, Organization, value contains str '...'``,
+  rather than showing a dictionary of failures.
+
+- Linking to a node no longer repeats that node's own failures, which were reported when it was created.
+  When building a large graph of incomplete nodes, this removes many repeated messages
+  (`#174 <https://github.com/HumanBrainProject/fairgraph/issues/174>`_).
+
+- :meth:`validate()` (from openMINDS Python) now gives the path to a failure in a linked or embedded node,
+  e.g. ``device.device_type is required, but was not provided``, and accepts ``follow_links=False``
+  to check a node without the nodes it links to.
 
 Bug fixes
 ---------

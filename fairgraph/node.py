@@ -120,6 +120,19 @@ class KGNode(Resolvable, metaclass=NodeMeta):  # KGObject and KGEmbedded
             else:
                 raise
 
+    def _describe_failures(self, failures: Dict[str, List[str]]) -> str:
+        """
+        Describe validation failures in a single message, giving the class name, and the id if there is one.
+        """
+        # openMINDS messages start with the name of the property, or the path to it
+        errmsg = "; ".join(
+            f"{self.__class__.__name__}.{message}" for messages in failures.values() for message in messages
+        )
+        id = getattr(self, "id", None)
+        if id:
+            errmsg += f" (id: {id})"
+        return errmsg
+
     def __setattr__(self, name, value):
         try:
             prop = self._property_lookup[name]
@@ -139,10 +152,10 @@ class KGNode(Resolvable, metaclass=NodeMeta):  # KGObject and KGEmbedded
                 and not is_validation_suppressed()
                 and not isinstance(value, KGQuery)
             ):
-                failures = prop.validate(value)
+                # linked nodes are not checked, since any failures were reported when they were created
+                failures = prop.validate(value, follow_links=False)
                 if failures:
-                    errmsg = str(failures)  # todo: create a nicer error message
-                    ErrorHandling.handle_violation(self.error_handling, errmsg)
+                    ErrorHandling.handle_violation(self.error_handling, self._describe_failures(failures))
             super().__setattr__(name, value)
 
     @classmethod
