@@ -42,7 +42,13 @@ from openminds.base import LinkedNodeEmbedding
 
 from .utility import expand_uri, as_list, expand_filter, ActivityLog, normalize_data, handle_scope_keyword
 from .queries import Query, QueryProperty, Regex
-from .errors import AuthorizationError, ResourceExistsError, CannotBuildExistenceQuery, KGConnectionError
+from .errors import (
+    AuthorizationError,
+    ResourceExistsError,
+    CannotBuildExistenceQuery,
+    KGConnectionError,
+    ResolutionFailure,
+)
 from .caching import generate_cache_key
 from .client import OPENMINDS_INSTANCE_NAMESPACE
 from .base import ErrorHandling, Releasable, JSONdict
@@ -342,12 +348,39 @@ class KGObject(KGNode, Releasable):
             data = client.instance_from_full_uri(uri, use_cache=use_cache, release_status=release_status)
             if data is None:
                 return None
-            type_ = data["@type"]
-            if isinstance(type_, list):
-                assert len(type_) == 1
-                type_ = type_[0]
-            cls_from_data = lookup_type(type_, client.openminds_version)
-            return cls_from_data.from_jsonld(data, ignore_unexpected_keys=True, release_status=release_status)
+            return KGObject._from_kg_instance(data, client, release_status=release_status)
+
+    @staticmethod
+    def _from_kg_instance(
+        data: JSONdict,
+        client: KGClient,
+        release_status: Optional[str] = None,
+        allowed_classes: Optional[List[type]] = None,
+    ) -> KGObject:
+        """
+        Create an object from the data of an instance retrieved from the KG, choosing the class from its type.
+
+        If `allowed_classes` is given, the class is chosen from among them, otherwise it is looked up
+        in the registry for the client's openMINDS version. Raises ResolutionFailure if there is no such class.
+        """
+        types = as_list(data.get("@type"))
+        if len(types) != 1:
+            raise ResolutionFailure(f"Expected a single type for {data.get('@id')}, got {types}")
+        type_ = types[0]
+        if allowed_classes is None:
+            try:
+                cls_from_data = lookup_type(type_, client.openminds_version)
+            except ValueError:
+                raise ResolutionFailure(f"{data.get('@id')} has type {type_}, which has no fairgraph class")
+        else:
+            matching = [cls for cls in allowed_classes if cls.type_ == type_]
+            if not matching:
+                raise ResolutionFailure(
+                    f"{data.get('@id')} has type {type_}, expected one of "
+                    f"{', '.join(cls.__name__ for cls in allowed_classes)}"
+                )
+            cls_from_data = matching[0]
+        return cls_from_data.from_jsonld(data, ignore_unexpected_keys=True, release_status=release_status)
 
     @classmethod
     def from_alias(

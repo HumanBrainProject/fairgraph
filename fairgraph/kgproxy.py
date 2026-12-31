@@ -126,18 +126,13 @@ class KGProxy(Releasable, Link):
         Returns:
             a KGObject instance, of the appropriate subclass.
         """
+        from .kgobject import KGObject  # imported here to avoid a circular import
+
         release_status = release_status or self.preferred_release_status
-        obj = None
-        for cls in self.classes:
-            # this is inefficient, we should just get the data from the id, then get the correct type from the data
-            try:
-                obj = cls.from_uri(self.id, client, use_cache=use_cache, release_status=release_status)
-            except TypeError:
-                pass
-            else:
-                break
-        if obj is None:
+        data = client.instance_from_full_uri(self.id, use_cache=use_cache, release_status=release_status)
+        if data is None:
             raise ResolutionFailure(f"Cannot resolve proxy object of type {self.classes} with id {self.uuid}")
+        obj = KGObject._from_kg_instance(data, client, release_status=release_status, allowed_classes=self.classes)
         if follow_links:
             return obj.resolve(client, release_status=release_status, use_cache=use_cache, follow_links=follow_links)
         else:

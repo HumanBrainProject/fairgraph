@@ -96,6 +96,14 @@ Bug fixes
   is no longer reported as modified because the KG returns it as the integer ``100``, and
   :meth:`~fairgraph.KGObject.save` no longer sends needless updates for it.
 
+- Resolving a :class:`~fairgraph.KGProxy` with several possible classes now retrieves the instance once and
+  takes its class from the stored type, rather than retrieving it again for each class tried
+  (with ``use_cache=False``, from the KG each time). A ``TypeError`` raised while creating the object is no longer
+  hidden by trying the next class. If the stored type is not one of the proxy's classes, the
+  :exc:`~fairgraph.errors.ResolutionFailure` names that type. :meth:`KGObject.from_id() <fairgraph.KGObject.from_id>`,
+  called on :class:`~fairgraph.KGObject` itself, likewise raises :exc:`~fairgraph.errors.ResolutionFailure`
+  for an instance whose type has no fairgraph class.
+
 
 Version 0.16.0
 ==============
