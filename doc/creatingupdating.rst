@@ -94,6 +94,44 @@ or because you want more fine-grained control over what gets saved), run::
     >>> obj.save(client, space="myspace", recursive=False)
 
 
+Validating before saving
+========================
+
+By default, **fairgraph** does not stop you saving metadata that does not conform to openMINDS:
+if you assign a value of the wrong type to a property, or leave out a required property,
+it logs a warning (see :ref:`error-handling`), but :meth:`save()` writes the object to the Knowledge Graph as it is.
+This allows partially-complete objects to be saved, and objects that do not conform to openMINDS
+(many of which exist in the Knowledge Graph) to be updated.
+
+It also means that mistakes can be saved. For example, if you give a person's id rather than the person,
+the id is stored as a string, not as a link to the person::
+
+    >>> activity = RecordingActivity(lookup_label="example", performed_by=person.uuid)  # should be person
+
+To check an object before saving it, pass the checks you want to :meth:`save()` with the ``validate`` argument::
+
+    >>> activity.save(client, space="myspace", validate=("type",))
+    ValidationError: Cannot save RecordingActivity(lookup_label='example', ...): performed_by: Expected SoftwareAgent, Person, value contains str '...'; ...
+
+The possible checks are ``"type"`` (that each value has a type the property allows, e.g. a link to a person,
+not a string), ``"required"`` (that each required property has a value), ``"multiplicity"`` (that a property
+that takes a single value is not given a list), and ``"value"`` (that IRIs are valid).
+If any check fails, :meth:`save()` raises a :exc:`~fairgraph.errors.ValidationError`, and nothing is saved,
+whatever the error handling setting. The checks apply to the object and to any objects embedded in it,
+such as a person's affiliations; with ``recursive=True``, each linked object is checked when it is saved.
+:meth:`Collection.upload() <fairgraph.Collection.upload>` also accepts ``validate``, and checks every node
+before uploading any.
+
+To check an object without saving it, use :meth:`validate()`, which returns a description of any failures.
+
+A future release will make some of these checks by default. Until then, if an object that you save
+fails the ``"type"`` or ``"value"`` checks, :meth:`save()` saves it as before, but reports the failures according to
+the error handling setting (see :ref:`error-handling`): by default, it logs a warning.
+With ``set_error_handling("none")``, nothing is reported, and the checks are not made.
+Once the default has changed, to save content that deliberately does not conform to openMINDS,
+pass ``validate=()``.
+
+
 Permissions
 ===========
 

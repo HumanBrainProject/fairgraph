@@ -20,7 +20,7 @@ but are rather embedded within another metadata instance.
 
 from __future__ import annotations
 import logging
-from typing import Optional, TYPE_CHECKING, Union
+from typing import Iterable, Optional, TYPE_CHECKING, Union
 from warnings import warn
 
 from openminds.base import LinkedNodeEmbedding
@@ -90,9 +90,13 @@ class KGEmbedded(KGNode):
         replace: bool = False,
         ignore_duplicates: bool = False,
         existence_match: str = "equals",
+        validate: Iterable[str] = (),
     ):
         """
         Save to the KG any sub-components of the metadata object that are KGObjects.
+
+        This object itself is saved, and validated, as part of the object it is embedded in.
+        `validate` is passed on to the `save()` of each sub-component (see `KGObject.save()`).
         """
         for prop in self.properties:
             values = getattr(self, prop.name)
@@ -126,6 +130,7 @@ class KGEmbedded(KGNode):
                         activity_log=activity_log,
                         ignore_duplicates=ignore_duplicates,
                         existence_match=existence_match,
+                        validate=validate,
                     )
 
 
