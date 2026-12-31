@@ -963,6 +963,43 @@ def _person_in_kg(mock_client):
     }
 
 
+@pytest.mark.parametrize(
+    "classes", [[omcore.Organization, omcore.Person], [omcore.Person, omcore.Organization]], ids=["last", "first"]
+)
+def test_proxy_with_several_classes_fetches_once(mock_client, mocker, classes):
+    _person_in_kg(mock_client)
+    spy = mocker.spy(mock_client, "instance_from_full_uri")
+    person = KGProxy(classes, PERSON_ID).resolve(mock_client, use_cache=False)
+    assert isinstance(person, omcore.Person)
+    assert person.given_name == "Bilbo"
+    assert spy.call_count == 1
+
+
+def test_proxy_resolution_fails_if_type_is_not_one_of_its_classes(mock_client):
+    from fairgraph.errors import ResolutionFailure
+
+    _person_in_kg(mock_client)
+    proxy = KGProxy([omcore.Organization, omcore.Consortium], PERSON_ID)
+    with pytest.raises(ResolutionFailure, match="has type https://openminds.om-i.org/types/Person"):
+        proxy.resolve(mock_client)
+
+
+def test_proxy_resolution_does_not_hide_type_errors(mock_client, mocker):
+    """A TypeError raised while creating the object is not mistaken for a type mismatch."""
+    _person_in_kg(mock_client)
+    mocker.patch.object(omcore.Person, "from_jsonld", side_effect=TypeError("unrelated"))
+    with pytest.raises(TypeError, match="unrelated"):
+        KGProxy([omcore.Person, omcore.Organization], PERSON_ID).resolve(mock_client)
+
+
+def test_from_id_without_type_fails_for_unknown_type(mock_client):
+    from fairgraph.errors import ResolutionFailure
+
+    mock_client.instances[PERSON_ID] = {"@id": PERSON_ID, "@type": ["https://example.org/types/Hobbit"]}
+    with pytest.raises(ResolutionFailure, match="no fairgraph class"):
+        KGObject.from_id(PERSON_ID, mock_client)
+
+
 def test_rejected_update_is_not_seen_when_resolving(mock_client, mocker):
     """
     An object whose update was rejected must not be returned, with its unsaved changes,
